@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Accessibility | Smart To-Do</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif}
+body{
+    background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+    color:#fff;transition:.3s
+}
+.reduced-motion *{animation:none!important;transition:none!important}
+.page-wrapper{min-height:100vh;padding:20px;display:flex;flex-direction:column;align-items:center}
+
+/* HEADER */
+header{
+    width:100%;max-width:1200px;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:14px 24px;margin-bottom:40px;
+    background:rgba(255,255,255,.08);
+    backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.15);
+    border-radius:16px
+}
+.logo{display:flex;align-items:center;gap:10px;font-weight:600}
+.logo img{width:36px}
+nav{display:flex;gap:22px}
+nav a{color:#cfd8dc;text-decoration:none;font-size:14px}
+nav a.active,nav a:hover{color:#00adb5}
+
+/* CARD */
+.access-box{
+    width:460px;max-width:100%;
+    padding:32px 40px;margin-bottom:40px;
+    background:rgba(255,255,255,.08);
+    backdrop-filter:blur(12px);
+    border:1px solid rgba(255,255,255,.15);
+    border-radius:18px;text-align:center
+}
+.tagline{font-size:13px;color:#bcccd3;margin-bottom:22px}
+
+/* INPUTS */
+.input-box{margin-bottom:16px;text-align:left}
+.input-box label{font-size:14px;display:block;margin-bottom:6px}
+select{
+    width:100%;padding:12px;border-radius:10px;
+    border:none;background:rgba(255,255,255,.15);color:#170101
+}
+
+/* SWITCH */
+.switch-container{display:flex;align-items:center;justify-content:space-between}
+.switch{position:relative;width:50px;height:24px}
+.switch input{opacity:0}
+.slider{
+    position:absolute;inset:0;background:#ccc;border-radius:34px;transition:.4s
+}
+.slider:before{
+    content:"";position:absolute;height:20px;width:20px;
+    left:3px;bottom:2px;background:#fff;border-radius:50%;transition:.4s
+}
+input:checked+.slider{background:#00adb5}
+input:checked+.slider:before{transform:translateX(24px)}
+
+/* BUTTON */
+.access-btn{
+    width:100%;padding:14px;border:none;border-radius:12px;
+    background:#00adb5;font-weight:600;cursor:pointer
+}
+
+/* FOOTER */
+footer{margin-top:auto;color:#cfd8dc;font-size:13px}
+</style>
+</head>
+
+<body>
+<div class="page-wrapper">
+
+<header>
+    <div class="logo">
+        <img src="logo.png" alt="">
+        <span>Smart To-Do List</span>
+    </div>
+    <nav>
+        <a href="home.html">Home</a>
+        <a href="features.html">Features</a>
+        <a href="accessibility.html" class="active">Accessibility</a>
+        <a href="login.html">Login</a>
+        <a href="signup.html">Sign Up</a>
+    </nav>
+</header>
+
+<div class="access-box">
+    <h2>Accessibility Settings</h2>
+    <p class="tagline">Customize the app for your needs</p>
+
+    <div class="input-box">
+        <label>Text Size</label>
+        <select id="textSize">
+            <option value="14">Small</option>
+            <option value="18" selected>Medium</option>
+            <option value="22">Large</option>
+        </select>
+    </div>
+
+    <div class="input-box switch-container">
+        <span>High Contrast</span>
+        <label class="switch">
+            <input type="checkbox" id="contrast">
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <div class="input-box switch-container">
+        <span>Reduce Animations</span>
+        <label class="switch">
+            <input type="checkbox" id="reduceMotion">
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <!-- 🔊 VOICE ACCESSIBILITY -->
+    <div class="input-box switch-container">
+        <span>Voice Navigation Mode</span>
+        <label class="switch">
+            <input type="checkbox" id="voiceMode">
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <div class="input-box">
+        <label>Color Theme</label>
+        <select id="theme">
+            <option value="default">Default</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+        </select>
+    </div>
+
+    <button class="access-btn" onclick="applySettings()">Apply Settings</button>
+</div>
+
+<footer>© 2026 Smart To-Do</footer>
+</div>
+
+<script>
+const textSize=document.getElementById("textSize");
+const contrast=document.getElementById("contrast");
+const reduceMotion=document.getElementById("reduceMotion");
+const theme=document.getElementById("theme");
+const voiceMode=document.getElementById("voiceMode");
+
+let recognition;
+if(window.SpeechRecognition||window.webkitSpeechRecognition){
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    recognition=new SR();recognition.continuous=true;recognition.lang="en-US";
+}
+
+function speak(t){
+    if(!speechSynthesis)return;
+    speechSynthesis.speak(new SpeechSynthesisUtterance(t));
+}
+
+function startVoice(){
+    if(!recognition)return;
+    speak("Voice navigation enabled");
+    recognition.start();
+    recognition.onresult=e=>{
+        const cmd=e.results[e.results.length-1][0].transcript.toLowerCase();
+        if(cmd.includes("home"))location.href="home.html";
+        else if(cmd.includes("features"))location.href="features.html";
+        else if(cmd.includes("login"))location.href="login.html";
+        else if(cmd.includes("sign up"))location.href="signup.html";
+    };
+}
+
+function stopVoice(){
+    if(recognition)recognition.stop();
+}
+
+function applySettings(){
+    document.body.style.fontSize=textSize.value+"px";
+    document.body.classList.toggle("reduced-motion",reduceMotion.checked);
+
+    if(contrast.checked){
+        document.body.style.background="#000";document.body.style.color="#fff";
+    }else if(theme.value==="light"){
+        document.body.style.background="#f2f2f2";document.body.style.color="#000";
+    }else{
+        document.body.style.background="linear-gradient(135deg,#0f2027,#203a43,#2c5364)";
+        document.body.style.color="#fff";
+    }
+
+    voiceMode.checked?startVoice():stopVoice();
+
+    localStorage.setItem("accessibility",JSON.stringify({
+        textSize:textSize.value,
+        contrast:contrast.checked,
+        reduceMotion:reduceMotion.checked,
+        theme:theme.value,
+        voiceMode:voiceMode.checked
+    }));
+
+    }
+
+window.onload=()=>{
+    const s=JSON.parse(localStorage.getItem("accessibility"));
+    if(!s)return;
+    textSize.value=s.textSize;
+    contrast.checked=s.contrast;
+    reduceMotion.checked=s.reduceMotion;
+    theme.value=s.theme;
+    voiceMode.checked=s.voiceMode;
+    applySettings();
+};
+</script>
+</body>
+</html>

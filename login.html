@@ -1,0 +1,260 @@
+<!DOCTYPE html> 
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Login | Smart To-Do</title>
+
+<!-- Google Font -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<style>
+* {
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:'Poppins', sans-serif;
+}
+
+body {
+    background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+    color: #fff;
+    line-height: 1.4;
+}
+
+.page-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 40px 20px 20px 20px;
+}
+
+/* Login Card */
+.login-box {
+    width:420px;
+    max-width: 100%;
+    padding:40px 35px;
+    background:rgba(255,255,255,0.08);
+    border:1px solid rgba(255,255,255,0.15);
+    backdrop-filter:blur(12px);
+    border-radius:18px;
+    text-align:center;
+    box-shadow:0 20px 40px rgba(13,0,0,0.6);
+    margin-bottom:40px;
+}
+
+/* Logo */
+.logo {
+    width:190px;
+    margin-bottom:20px;
+    filter: drop-shadow(0 0 18px rgba(0,14,15,0.876));
+}
+
+/* Headings */
+.login-box h2 {
+    font-weight:600;
+    margin-bottom:6px;
+}
+
+.tagline {
+    font-size:13px;
+    color:#cfd8dc;
+    margin-bottom:28px;
+}
+
+/* Inputs */
+.input-box {
+    margin-bottom:16px;
+    position: relative;
+}
+
+.input-box input {
+    width:100%;
+    padding:14px 16px;
+    border:none;
+    border-radius:10px;
+    background:rgba(255,255,255,0.15);
+    color:#fff;
+    font-size:14px;
+}
+
+.input-box input::placeholder {
+    color:#ddd;
+}
+
+.input-box input:focus {
+    outline:2px solid rgba(0,173,181,0.7);
+    background:rgba(255,255,255,0.18);
+}
+
+/* Toggle password */
+.toggle-password {
+    position:absolute;
+    right:15px;
+    top:50%;
+    transform:translateY(-50%);
+    font-size:13px;
+    cursor:pointer;
+    color:#03141b;
+}
+
+/* Extra options */
+.options {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    font-size:13px;
+    margin:12px 0 20px;
+    color:#cfd8dc;
+}
+
+.options a {
+    color:#00adb5;
+    text-decoration:none;
+}
+
+.options input {
+    accent-color:#00adb5;
+}
+
+/* Button */
+.login-btn {
+    width:100%;
+    padding:14px;
+    border:none;
+    border-radius:12px;
+    background:#00adb5;
+    color:#000;
+    font-size:15px;
+    font-weight:600;
+    cursor:pointer;
+    transition:0.3s ease;
+}
+
+.login-btn:hover {
+    background:#00cfd6;
+    box-shadow:0 0 15px rgba(0,173,181,0.6);
+}
+
+/* Register link */
+.register {
+    margin-top:22px;
+    font-size:14px;
+}
+
+.register a {
+    color:#00adb5;
+    font-weight:500;
+    text-decoration:none;
+}
+
+/* Footer */
+.auth-footer {
+    width:100%;
+    text-align:center;
+    padding:15px 10px;
+    font-size:12px;
+    color:#cfd8dc;
+    background: rgba(0,0,0,0.4);
+    backdrop-filter: blur(8px);
+}
+.auth-footer a {
+    color:#00adb5;
+    text-decoration:none;
+    margin:0 5px;
+}
+.auth-footer a:hover {
+    text-decoration:underline;
+}
+
+/* Scroll adjustments */
+body, html {
+    overflow-x: hidden;
+}
+</style>
+</head>
+
+<body>
+
+<div class="page-wrapper">
+
+    <div class="login-box">
+
+        <!-- Logo -->
+        <img src="logo.png" alt="Smart To-Do Logo" class="logo">
+
+        <h2>Welcome Back</h2>
+        <p class="tagline">Manage tasks smarter with voice assistance..!</p>
+
+        <form id="loginForm">
+
+            <div class="input-box">
+               <input type="email" id="email" placeholder="Email address" required>
+            </div>
+
+            <div class="input-box">
+                <input type="password" id="password" placeholder="Password" required>
+                <span class="toggle-password" onclick="togglePassword()">Show</span>
+            </div>
+
+            <div class="options">
+                <label>
+                    <input type="checkbox"> Remember me
+                </label>
+                <a href="#">Forgot password?</a>
+            </div>
+
+            <button class="login-btn" type="submit">Login</button>
+        </form>
+
+        <div class="register">
+            Don’t have an account? <a href="signup.html">Sign Up</a>
+        </div>
+
+    </div>
+
+    <footer class="auth-footer">
+        <p>© 2026 Smart To-Do List</p>
+        <p><a href="#">Privacy Policy</a> | <a href="#">Terms of Service</a></p>
+    </footer>
+
+</div>
+<script>
+function togglePassword() {
+    const pwd = document.getElementById("password");
+    pwd.type = pwd.type === "password" ? "text" : "password";
+}
+
+document.getElementById("loginForm").addEventListener("submit", async function(e){
+    e.preventDefault();
+
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+
+    const response = await fetch("http://127.0.0.1:8000/login", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            email: email,
+            password: password
+        })
+    });
+
+    const data = await response.json();   // get API response
+
+    if(response.ok){
+
+        localStorage.setItem("user_id", data.user_id);  // store user id
+
+        window.location.href = "dashboard.html";  // redirect to dashboard
+
+    }
+    else{
+        alert(data.message || "Invalid email or password");
+    }
+});
+</script>
+</body>
+</html>

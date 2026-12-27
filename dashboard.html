@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskVoice Dashboard</title>
+    <link rel="stylesheet" href="dashb.css">
+</head>
+<body>
+    <!-- Toast Notification Container -->
+    <div id="toast" class="toast" aria-live="polite"></div>
+
+    <header class="header">
+        <h2>To-Do-List App </h2>
+        <div class="nav-buttons">
+            <button onclick="location.href='profile.html'" aria-label="Go to Profile">👤 Profile</button>
+            <button onclick="location.href='accessibility.html'" aria-label="Go to Settings">⚙️ Accessibility</button>
+            <button onclick="location.href='home.html'" aria-label="Logout">🚪 Logout</button>
+        </div>
+    </header>
+
+    <div class="dashboard">
+        <aside class="sidebar">
+            <div class="sidebar-card">
+            <h3>📂 Categories</h3>
+                <button class="category-btn" onclick="setCategory('all')" aria-label="Show all tasks">All Tasks</button>
+                <button class="category-btn" onclick="setCategory('1')" aria-label="Show work tasks">💼 Work</button>
+                <button class="category-btn" onclick="setCategory('2')" aria-label="Show personal tasks">🏠 Personal</button>
+                <button class="category-btn" onclick="setCategory('3')" aria-label="Show urgent tasks">🚨 Urgent</button>
+            </div>
+            <div class="sidebar-card">
+            <h3>🎤 Voice Assistant</h3>
+            <button class="category-btn" onclick="startVoice()" id="voiceBtn" aria-label="Start voice listening">Start Listening</button>
+            <p id="voiceOutput">Waiting for command...</p>
+            </div>
+        </aside>
+
+        <section class="main">
+            <h1>Manage your tasks efficiently with voice assistant</h1>
+
+            <div class="stats">
+                <div class="stat-card" onclick="setStatusFilter('pending')" title="Click to filter pending tasks">
+                    <h4>⏳ Pending</h4><p id="pendingCount">0</p>
+                </div>
+                <div class="stat-card" onclick="setStatusFilter('completed')" title="Click to filter completed tasks">
+                    <h4>✅ Completed</h4><p id="completedCount">0</p>
+                </div>
+                <div class="stat-card" onclick="setDueFilter('today')" title="Click to filter tasks due today">
+                    <h4>📅 Due Today</h4><p id="todayCount">0</p>
+                </div>
+                <div class="stat-card" onclick="setDueFilter('overdue')" title="Click to filter overdue tasks">
+                    <h4>⚠️ Overdue</h4><p id="overdueCount">0</p>
+                </div>
+            </div>
+
+            <div class="controls">
+                <input type="text" id="searchInput" placeholder="🔍 Search tasks..." oninput="renderTasks()" aria-label="Search tasks">
+                <select id="priorityFilter" onchange="renderTasks()" aria-label="Filter by priority">
+                    <option value="">All Priorities</option>
+                    <option value="high">🔴 High</option>
+                    <option value="medium">🟡 Medium</option>
+                    <option value="low">🟢 Low</option>
+                </select>
+                <button id="clearFiltersBtn" onclick="clearFilters()" aria-label="Clear all filters">🧹 Clear Filters</button>
+                <button id="addBtn" onclick="openModal()" aria-label="Add new task">➕ Add Task</button>
+            </div>
+
+            <div class="task-container" id="taskContainer"></div>
+        </section>
+    </div>
+
+    <div class="modal" id="modal" role="dialog" aria-labelledby="modalTitle">
+        <div class="modal-content">
+            <h3 id="modalTitle">Create Task</h3>
+            <input id="title" placeholder="Title" required aria-label="Task title">
+            <textarea id="description" placeholder="Description" aria-label="Task description"></textarea>
+            <select id="category" aria-label="Task category"></select>
+            <select id="priority" aria-label="Task priority">
+                <option value="high">🔴 High</option>
+                <option value="medium">🟡 Medium</option>
+                <option value="low">🟢 Low</option>
+            </select>
+           <input type="datetime-local" id="dueDate" aria-label="Due date and time">
+            <button onclick="addTask()" aria-label="Create task">Create</button>
+            <button onclick="closeModal()" aria-label="Cancel">Cancel</button>
+        </div>
+    </div>
+    <script>
+        const user_id = parseInt(localStorage.getItem("user_id"));
+        // Global variables
+        let tasks = [];
+        let reminderCounts = {}; // track reminder count per task
+        let activeHighAlerts = {}; // track ongoing alerts
+        let categoryFilter = 'all';
+        let statusFilter = null;
+        let dueFilter = null;
+        let editingTaskId = null;
+        
+
+        // DOM elements
+        const modal = document.getElementById('modal');
+        const title = document.getElementById('title');
+        const description = document.getElementById('description');
+        const category = document.getElementById('category');
+        const priority = document.getElementById('priority');
+        const dueDate = document.getElementById('dueDate');
+        const taskContainer = document.getElementById('taskContainer');
+        const searchInput = document.getElementById('searchInput');
+        const priorityFilter = document.getElementById('priorityFilter');
+        const voiceOutput = document.getElementById('voiceOutput');
+        const voiceBtn = document.getElementById('voiceBtn');
+        const toast = document.getElementById('toast');
+
+        async function updateStats() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('pendingCount').textContent =
+                tasks.filter(t => t.status === 'pending').length;
+            document.getElementById('completedCount').textContent =
+                tasks.filter(t => t.status === 'completed').length;
+            document.getElementById('todayCount').textContent =
+                tasks.filter(t => t.due_date && t.due_date.startsWith(today)).length;
+            document.getElementById('overdueCount').textContent =
+                tasks.filter(t => t.due_date && t.due_date < today && t.status !== 'completed').length;
+        }
+
+        function init() {
+            renderTasks();
+            updateStats();
+        }
+
+        // Initialize app
+       document.addEventListener('DOMContentLoaded', () => {
+            loadCategories();
+            loadTasks();
+        });
+
+        // Modal functions
+       function openModal() {
+
+            modal.style.display = "flex";
+            modal.classList.add("show");
+
+        }
+
+        function closeModal() {
+            modal.classList.remove("show");
+
+            setTimeout(() => {
+                modal.style.display = "none";
+            }, 300);
+
+            title.value = '';
+            description.value = '';
+            category.value = 'work';
+            priority.value = 'high';
+            dueDate.value = '';
+            editingTaskId = null;
+        }
+       async function addTask() {
+
+            if (!title.value.trim()) {
+                showToast("Title is required!");
+                return;
+            }
+
+            if (!editingTaskId && !dueDate.value) {
+                showToast("Please select a due date and time!");
+                return;
+            }
+
+            if (editingTaskId) {
+
+                // UPDATE TASK
+                tasks = tasks.map(t =>
+                    t.task_id === editingTaskId
+                        ? {
+                            ...t,
+                            title: title.value.trim(),
+                            description: description.value.trim(),
+                            category: category.value,
+                            priority: priority.value,
+                            due: dueDate.value
+                        }
+                        : t
+                );
+
+                showToast("Task updated successfully!");
+                editingTaskId = null;
+
+            } 
+            else {
+
+                // CREATE TASK
+                const success = await createTask();
+                if (!success) {
+                    return; // stop here - don't close modal or show false success
+                }
+                await loadTasks();
+                showToast("Task added successfully!");
+
+            }
+
+            closeModal();
+            renderTasks();
+            updateStats();
+        }
+
+        async function deleteTask(id){
+
+            const response = await fetch(`http://127.0.0.1:8000/tasks/${id}`,{
+                method:"DELETE"
+            });
+
+            const data = await response.json();
+
+            showToast(data.message);
+
+            await loadTasks();
+        }
+
+        async function completeTask(id){
+
+            const response = await fetch(`http://127.0.0.1:8000/tasks/${id}/complete`,{
+                method:"PUT"
+            });
+
+            const data = await response.json();
+
+            showToast(data.message);
+
+            await loadTasks();
+        }
+
+        function editTask(id) {
+
+            const task = tasks.find(t => t.task_id === id);
+
+            if (!task) return;
+
+            editingTaskId = id;
+
+            title.value = task.title;
+            description.value = task.description;
+            category.value = task.category_id;
+            priority.value = task.priority;
+            dueDate.value = task.due_date;
+
+            openModal();
+        }
+        function showToast(message) {
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+        function renderTasks() {
+            taskContainer.innerHTML = '';
+
+            let filteredTasks = [...tasks];
+
+            // Category filter
+            if (categoryFilter !== 'all') {
+                filteredTasks = filteredTasks.filter(t => t.category_id == categoryFilter);
+            }
+
+            // Status filter
+            if (statusFilter) {
+                filteredTasks = filteredTasks.filter(t => t.status === statusFilter);
+            }
+
+            // Due filter
+            const today = new Date().toISOString().split('T')[0];
+
+            if (dueFilter === 'today') {
+                filteredTasks = filteredTasks.filter(t =>
+                    t.due_date && t.due_date.startsWith(today)
+                );
+            }
+
+            if (dueFilter === 'overdue') {
+                filteredTasks = filteredTasks.filter(t => t.due_date && t.due_date < today && t.status !== 'completed');
+            }
+
+            // Search filter
+            const searchText = searchInput.value.toLowerCase();
+            if (searchText) {
+                filteredTasks = filteredTasks.filter(t =>
+                    t.title.toLowerCase().includes(searchText) ||
+                    t.description.toLowerCase().includes(searchText)
+                );
+            }
+
+            // Priority filter
+            if (priorityFilter.value) {
+                filteredTasks = filteredTasks.filter(t => t.priority === priorityFilter.value);
+            }
+
+            if (filteredTasks.length === 0) {
+                taskContainer.innerHTML = "<p>No tasks found.</p>";
+                return;
+            }
+
+            filteredTasks.forEach(task => {
+                const taskDiv = document.createElement('div');
+                taskDiv.classList.add('task');
+                // Priority color
+                if(task.priority === "high"){
+                    taskDiv.style.borderLeft = "6px solid red";
+                }
+                else if(task.priority === "medium"){
+                    taskDiv.style.borderLeft = "6px solid orange";
+                }
+                else{
+                    taskDiv.style.borderLeft = "6px solid green";
+                }
+                const now = new Date();
+
+                if(task.due_date && new Date(task.due_date) < now && task.status !== "completed"){
+                    taskDiv.style.border = "2px solid red";
+                }
+
+                if (task.status === 'completed') {
+                    taskDiv.style.opacity = "0.6";
+                }
+
+                taskDiv.innerHTML = `
+                    <h3>${task.title}</h3>
+                    <p>${task.description}</p>
+                    <small>Category: ${task.category_id} | Priority: ${task.priority}</small><br>
+                    <small>Due: ${
+                        task.due_date 
+                        ? new Date(task.due_date).toLocaleString()
+                        : 'No date'
+                    }</small>
+
+                    <div class="task-buttons">
+                        ${task.status !== 'completed' ? 
+                            `<button class="complete-btn" onclick="completeTask(${task.task_id})">✔</button>` : ''
+                        }
+                        <button class="edit-btn" onclick="editTask(${task.task_id})">✏</button>
+                        <button class="delete-btn" onclick="deleteTask(${task.task_id})">🗑</button>
+                    </div>
+                `;
+
+                taskContainer.appendChild(taskDiv);
+            });
+        }
+        function setCategory(category) {
+            categoryFilter = category;
+            renderTasks();
+        }
+        function setStatusFilter(status) {
+            statusFilter = status;
+            dueFilter = null; // reset due filter
+            renderTasks();
+        }
+        function setDueFilter(due) {
+            dueFilter = due;
+            statusFilter = null; // reset status filter
+            renderTasks();
+        }
+        function clearFilters() {
+            categoryFilter = 'all';
+            statusFilter = null;
+            dueFilter = null;
+            searchInput.value = '';
+            priorityFilter.value = '';
+            renderTasks();
+        }
+        function startVoice() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+            if (!SpeechRecognition) {
+                showToast("Voice recognition is not supported in this browser.");
+                voiceOutput.textContent = "Voice recognition is not supported.";
+                return;
+            }
+
+            const recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.lang = "en-IN";
+            recognition.interimResults = false;
+
+            voiceOutput.textContent = "Listening...";
+            voiceBtn.textContent = "Listening... 🎙";
+            voiceBtn.disabled = true;
+
+            recognition.onresult = function(event) {
+
+                const text = event.results[0][0].transcript.trim();
+
+                voiceOutput.textContent = `You said: "${text}"`;
+
+                console.log("Recognized speech:", text);
+
+                processVoiceCommand(text);
+            };
+            recognition.onerror = function(event) {
+
+                let message = "Voice recognition error.";
+
+                switch (event.error) {
+
+                    case "not-allowed":
+                        message = "Microphone permission was denied.";
+                        break;
+
+                    case "audio-capture":
+                        message = "No microphone was found.";
+                        break;
+
+                    case "no-speech":
+                        message = "No speech detected. Please try again.";
+                        break;
+
+                    case "network":
+                        message = "Network error. Please check your connection.";
+                        break;
+
+                    case "aborted":
+                        message = "Voice recognition was stopped.";
+                        break;
+
+                    default:
+                        message = "Voice recognition failed. Please try again.";
+                }
+
+                voiceOutput.textContent = message;
+                showToast(message);
+            };
+
+            recognition.onend = function() {
+                voiceBtn.textContent = "Start Listening";
+                voiceBtn.disabled = false;
+                voiceBtn.style.boxShadow = "none";
+            };
+            voiceBtn.style.boxShadow = "0 0 15px #a855f7";
+
+            recognition.start();
+        }
+       
+        function speakReminder(task){
+
+            const speech = new SpeechSynthesisUtterance(
+                `Reminder. ${task.priority} priority task ${task.title} is due now`
+            );
+
+            // Make high priority sound urgent
+            if(task.priority === "high"){
+                speech.rate = 1.2;
+                speech.pitch = 1.5;
+            }
+
+            window.speechSynthesis.speak(speech);
+        }
+        function speak(text) {
+            const speech = new SpeechSynthesisUtterance(text);
+            speech.lang = "en-IN";
+            window.speechSynthesis.speak(speech);
+        }
+        async function loadCategories(){
+
+            const user_id = localStorage.getItem("user_id");
+
+            const response = await fetch(`http://127.0.0.1:8000/category`);
+
+            const data = await response.json();
+
+            const dropdown = document.getElementById("category");
+
+            dropdown.innerHTML = "";
+
+            data.forEach(cat => {
+
+                const option = document.createElement("option");
+
+                option.value = cat.category_id;
+
+                option.text = cat.category_name;
+
+                dropdown.appendChild(option);
+
+            });
+
+        }
+        async function createTask(){
+
+            const user_id = localStorage.getItem("user_id");
+
+            const title = document.getElementById("title").value;
+            const description = document.getElementById("description").value;
+            const priority = document.getElementById("priority").value;
+            const dueDateInput = document.getElementById("dueDate").value;
+
+            let dueDate = null;
+
+            if (dueDateInput) {
+                dueDate = new Date(dueDateInput).toISOString();
+            }
+
+            const category_id = document.getElementById("category").value;
+
+            if (!category_id) {
+                showToast("Please select a category!");
+                return false;
+            }
+
+            try {
+                const response = await fetch("http://127.0.0.1:8000/tasks",{
+                    method:"POST",
+                    headers:{
+                        "Content-Type":"application/json"
+                    },
+                    body: JSON.stringify({
+                        user_id:parseInt(user_id),
+                        category_id:parseInt(category_id),
+                        title:title,
+                        description:description,
+                        priority:priority,
+                        due_date:dueDate
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    // FastAPI validation errors come back as data.detail, not data.message
+                    const errorText = Array.isArray(data.detail)
+                        ? data.detail.map(d => d.msg).join(", ")
+                        : (data.detail || data.message || "Failed to add task.");
+                    showToast(errorText);
+                    return false;
+                }
+
+                return true;
+            } catch (error) {
+                showToast("Could not reach the server. Is the backend running?");
+                console.error("createTask error:", error);
+                return false;
+            }
+        }
+        async function loadTasks(){
+
+            const user_id = localStorage.getItem("user_id");
+
+            const response = await fetch(`http://127.0.0.1:8000/tasks/${user_id}`);
+
+            const data= await response.json();
+            if(Array.isArray(data)){
+                tasks = data;
+                tasks.forEach(t => {
+                    t.notified = false;
+                    reminderCounts[t.task_id] = 0;
+                });
+            }else{
+                tasks = [];
+            }
+
+            renderTasks();
+            updateStats();
+        }
+       
+
+        if ("Notification" in window) {
+            Notification.requestPermission();
+        }
+
+        function showNotification(task) {
+
+            if (Notification.permission === "granted") {
+
+                new Notification("Task Reminder ⏰", {
+                    body: `${task.title} is due now!`,
+                    icon: "https://cdn-icons-png.flaticon.com/512/1827/1827392.png"
+                });
+
+            }
+        }
+        function checkDueTasks(){
+
+            const now = new Date().getTime();
+
+            tasks.forEach(task => {
+
+                if(!task.due_date || task.status === "completed") return;
+
+                const due = new Date(task.due_date).getTime();
+                const diff = due - now;
+
+                // Check if task is near due (30 sec window)
+                if(diff <= 60000 && diff >= -60000){
+
+                    const count = reminderCounts[task.task_id] || 0;
+
+                    // 🔴 HIGH PRIORITY → continuous reminders
+                    if(task.priority === "high"){
+
+                        const nowTime = Date.now();
+
+                        // Start alert only once
+                        if(!activeHighAlerts[task.task_id]){
+
+                            // 🔔 ONE notification only
+                            showNotification(task);
+
+                            // mark as active
+                            activeHighAlerts[task.task_id] = true;
+
+                            // 🔁 continuous reminder loop (every 5 sec)
+                            const interval = setInterval(() => {
+
+                                // stop if task completed
+                                const updatedTask = tasks.find(t => t.task_id === task.task_id);
+
+                                if(!updatedTask || updatedTask.status === "completed"){
+                                    clearInterval(interval);
+                                    delete activeHighAlerts[task.task_id];
+                                    return;
+                                }
+
+                                // 🔊 voice reminder
+                                speakReminder(task);
+
+                                // 🔴 visual alert
+                                document.body.style.backgroundColor = "#ffcccc";
+
+                                setTimeout(() => {
+                                    document.body.style.backgroundColor = "";
+                                }, 300);
+
+                            }, 5000);
+                        }
+                    }
+
+                    // 🟡 MEDIUM → 3 reminders
+                    else if(task.priority === "medium"){
+
+                        if(count < 3){
+
+                            // first time OR after 15 sec gap
+                            if(!task.lastReminderTime || (Date.now() - task.lastReminderTime >= 15000)){
+
+                                showNotification(task);
+                                speakReminder(task);
+
+                                reminderCounts[task.task_id]++;
+                                task.lastReminderTime = Date.now(); // store last reminder time
+                            }
+                        }
+                    }
+                    // 🟢 LOW → only 1 reminder
+                    else if(task.priority === "low"){
+
+                        if(count < 1){
+                            showNotification(task);
+                            speakReminder(task);
+                            reminderCounts[task.task_id]++;
+                        }
+                    }
+                }
+            });
+        }
+        function normalizeVoiceText(value) {
+            return String(value || "")
+                .toLowerCase()
+                .replace(/[.,!?'"’]/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+        }
+
+        function findMatchingTask(spokenTitle) {
+            const query = normalizeVoiceText(spokenTitle);
+
+            if (!query || !Array.isArray(tasks)) {
+                return null;
+            }
+
+            // First: exact match
+            const exact = tasks.find(task =>
+                normalizeVoiceText(task.title) === query
+            );
+
+            if (exact) {
+                return exact;
+            }
+
+            // Second: allow extra spoken words
+            // Example: "buy milk at 9" -> "Buy Milk"
+            const queryWords = new Set(query.split(" "));
+
+            const matches = tasks.filter(task => {
+                const title = normalizeVoiceText(task.title);
+
+                if (!title) return false;
+
+                const titleWords = title.split(" ");
+
+                return titleWords.every(word =>
+                    queryWords.has(word)
+                );
+            });
+
+            if (matches.length === 0) {
+                return null;
+            }
+
+            // Prefer the longest matching task title
+            matches.sort((a, b) =>
+                normalizeVoiceText(b.title).length -
+                normalizeVoiceText(a.title).length
+            );
+
+            return matches[0];
+        }
+        async function processVoiceCommand(text){
+
+        text = text.toLowerCase().trim();
+        console.log("Voice command:", text);
+
+
+
+        // ---------- NAVIGATION ----------
+
+        if(text.includes("go to home")){
+            window.location.href="home.html";
+            speak("Opening home");
+            return;
+        }
+
+        if(text.includes("go to settings")){
+            window.location.href="accessibility.html";
+            speak("Opening settings");
+            return;
+        }
+        if(text.includes("go to profile")){
+            window.location.href="profile.html";
+            speak("Opening profile");
+            return;
+        }
+
+        if(text.includes("logout") || text.includes("sign out")){
+            window.location.href="home.html";
+            speak("Logging out");
+            return;
+        }
+
+        // ---------- FILTERS ----------
+
+        if(text.includes("show pending ")|| 
+        text.includes("show incomplete ")|| 
+        text.includes(" show not done") ||
+        text.includes("show pending tasks")||
+        text.includes("show incomplete tasks")||
+        text.includes("which are the pending tasks")||
+        text.includes("pending")
+        ){
+            setStatusFilter("pending");
+            speak("Showing pending tasks");
+            return;
+        }
+
+        if(text.includes("show completed")||
+        text.includes("finished")||
+        text.includes("show done")||
+        text.includes("show completed tasks")||
+        text.includes("show complete tasks")
+        ){
+            setStatusFilter("completed");
+            speak("Showing completed tasks");
+            return;
+        }
+
+        if(text.includes("show due today")||
+        text.includes("show today's tasks") ||
+        text.includes("show tasks due today") ||
+        text.includes("show tasks for today") ||
+        text.includes("show today's tasks")
+    ){
+            setDueFilter("today");
+            speak("Showing today's tasks");
+            return;
+        }
+
+        if(text.includes("show overdue")||
+        text.includes("show past due") ||
+        text.includes("show late tasks")){
+            setDueFilter("overdue");
+            speak("Showing overdue tasks");
+            return;
+        }
+
+
+        // COMPLETE TASK
+        // ===============================
+
+        if (
+            text.includes("complete") ||
+            text.includes("finish") ||
+            text.includes("mark complete") ||
+            text.includes("mark as complete")
+        ) {
+
+            let title = text
+                .replace(/^please\s+/i, "")
+                .replace(/^mark\s+complete\s+task\s+/i, "")
+                .replace(/^mark\s+complete\s+/i, "")
+                .replace(/^mark\s+task\s+/i, "")
+                .replace(/^mark\s+/i, "")
+                .replace(/^complete\s+task\s+/i, "")
+                .replace(/^complete\s+/i, "")
+                .replace(/^finish\s+task\s+/i, "")
+                .replace(/^finish\s+/i, "")
+                .replace(/\s+as\s+complete$/i, "")
+                .replace(/\s+as\s+completed$/i, "")
+                .trim();
+
+            const matchedTask = findMatchingTask(title);
+
+            if (!matchedTask) {
+                speak(`I could not find a task matching ${title}`);
+                return;
+            }
+
+            console.log("Completing actual task:", matchedTask.title);
+
+            try {
+
+                const response = await fetch(
+                    "http://127.0.0.1:8000/voice-complete",
+                    {
+                        method: "PUT",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            user_id: user_id,
+                            title: matchedTask.title
+                        })
+                    }
+                );
+
+                const data = await response.json();
+
+                console.log("Complete response:", data);
+
+                if (response.ok) {
+
+                    speak(`${matchedTask.title} marked as complete`);
+
+                    // Get updated data from backend
+                    await loadTasks();
+
+                } else {
+
+                    console.error("Complete failed:", data);
+                    speak("I could not complete that task.");
+                }
+
+            } catch (error) {
+
+                console.error("Complete backend error:", error);
+                speak("I could not connect to the backend.");
+            }
+
+            return;
+        }
+
+        // ===============================
+// DELETE TASK
+// ===============================
+
+        if (
+            text.includes("delete") ||
+            text.includes("remove")
+        ) {
+
+            let title = text
+                .replace(/^please\s+/i, "")
+                .replace(/^delete\s+task\s+/i, "")
+                .replace(/^delete\s+/i, "")
+                .replace(/^remove\s+task\s+/i, "")
+                .replace(/^remove\s+/i, "")
+                .trim();
+
+            const matchedTask = findMatchingTask(title);
+
+            if (!matchedTask) {
+                speak(`I could not find a task matching ${title}`);
+                return;
+            }
+
+            console.log("Deleting actual task:", matchedTask.title);
+
+            try {
+
+                const response = await fetch(
+                    "http://127.0.0.1:8000/voice-delete",
+                    {
+                        method: "DELETE",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            user_id: user_id,
+                            title: matchedTask.title
+                        })
+                    }
+                );
+
+                const data = await response.json();
+
+                console.log("Delete response:", data);
+
+                if (response.ok) {
+
+                    speak(`${matchedTask.title} deleted`);
+
+                    // Get updated data from backend
+                    await loadTasks();
+
+                } else {
+
+                    console.error("Delete failed:", data);
+                    speak("I could not delete that task.");
+                }
+
+            } catch (error) {
+
+                console.error("Delete backend error:", error);
+                speak("I could not connect to the backend.");
+            }
+
+            return;
+        }
+
+        // ---------- ADD TASK (DEFAULT) ----------
+
+        if(
+            text.includes("add") ||
+            text.includes("create") ||
+            text.includes("new task")||
+            text.includes("add task") ||
+            text.includes("create task") ||
+            text.includes("new task")
+            ){
+
+            const response = await fetch("http://127.0.0.1:8000/voice-task",{
+                method:"POST",
+                headers:{
+                    "Content-Type":"application/json"
+                },
+                body: JSON.stringify({
+                    userId: parseInt(localStorage.getItem("user_id")),
+                    text: text
+                })
+            });
+
+            const data = await response.json();
+
+            if(data.success){
+                speak("Task added successfully");
+                loadTasks();
+            }
+
+            return;
+        }
+
+
+
+        // ---------- UNKNOWN COMMAND ----------
+
+        speak("Sorry I didn't understand the command");
+
+        }
+        // ---------- CHATBOT WIDGET ----------
+
+        let chatOpened = false;
+
+        function toggleChat(){
+            const panel = document.getElementById('chatPanel');
+            panel.classList.toggle('show');
+            if(panel.classList.contains('show') && !chatOpened){
+                chatOpened = true;
+                appendChatMessage('bot', "Hi! I'm your task assistant. Try:\n• \"add buy milk tomorrow 5pm\"\n• \"complete buy milk\"\n• \"delete buy milk\"\n• \"rename buy milk to buy groceries\"\n• \"update buy milk priority to high\"\n• \"update buy milk due tomorrow 6pm\"\n• \"show pending tasks\"\nType \"help\" anytime.");
+            }
+        }
+
+        function escapeHtml(text){
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function appendChatMessage(sender, text){
+            const messages = document.getElementById('chatMessages');
+            const bubble = document.createElement('div');
+            bubble.className = sender === 'user' ? 'chat-bubble chat-user' : 'chat-bubble chat-bot';
+            bubble.innerHTML = escapeHtml(text).replace(/\n/g, '<br>');
+            messages.appendChild(bubble);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        async function sendChatMessage(){
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            if(!text) return;
+            appendChatMessage('user', text);
+            input.value = '';
+            const reply = await handleChatCommand(text);
+            appendChatMessage('bot', reply);
+        }
+
+        async function updateTaskViaChat(userId, title, updates, successMsg){
+            if(!title) return "Which task would you like to update?";
+            try{
+                const response = await fetch("http://127.0.0.1:8000/voice-update", {
+                    method: "PUT",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({ user_id: userId, title, ...updates })
+                });
+                const data = await response.json();
+                if(data.success){
+                    await loadTasks();
+                    return successMsg;
+                }
+                return `I couldn't find a task matching "${title}", or there was nothing to change.`;
+            } catch(err){
+                return "Sorry, I couldn't reach the server. Is the backend running?";
+            }
+        }
+
+        function listTasksReply(text){
+            let filtered = [...tasks];
+            let label = "all tasks";
+
+            if(text.includes("pending")){
+                filtered = filtered.filter(t => t.status === 'pending');
+                label = "pending tasks";
+            } else if(text.includes("complet")){
+                filtered = filtered.filter(t => t.status === 'completed');
+                label = "completed tasks";
+            } else if(text.includes("overdue")){
+                const now = new Date();
+                filtered = filtered.filter(t => t.due_date && new Date(t.due_date) < now && t.status !== 'completed');
+                label = "overdue tasks";
+            } else if(text.includes("today")){
+                const today = new Date().toISOString().split('T')[0];
+                filtered = filtered.filter(t => t.due_date && String(t.due_date).startsWith(today));
+                label = "tasks due today";
+            }
+
+            if(filtered.length === 0){
+                return `You have no ${label}. 🎉`;
+            }
+
+            const lines = filtered.slice(0, 10).map(t =>
+                `• ${t.title} (${t.priority}${t.due_date ? ", due " + new Date(t.due_date).toLocaleString() : ""})`
+            );
+
+            if(filtered.length > 10){
+                lines.push(`...and ${filtered.length - 10} more.`);
+            }
+
+            return `Here are your ${label}:\n` + lines.join("\n");
+        }
+
+        async function handleChatCommand(rawText){
+            const text = rawText.toLowerCase().trim();
+            const userId = parseInt(localStorage.getItem("user_id"));
+
+            if(!userId){
+                return "You need to be logged in to manage tasks.";
+            }
+
+            if(/^(hi|hello|hey)\b/.test(text)){
+                return "Hey there! Type \"help\" to see everything I can do.";
+            }
+
+            if(text === "help" || text.includes("what can you do")){
+                return "I can:\n• Add: \"add <title> [due date/time]\"\n• Complete: \"complete <title>\"\n• Delete: \"delete <title>\"\n• Rename: \"rename <title> to <new title>\"\n• Change priority: \"update <title> priority to high/medium/low\"\n• Reschedule: \"update <title> due <new date/time>\"\n• List: \"show pending/completed/overdue/due today/all\"";
+            }
+
+            if(text.startsWith("show") || text.startsWith("list")){
+                return listTasksReply(text);
+            }
+
+            // Rename: "rename X to Y"
+            let m = text.match(/^rename\s+(.+?)\s+to\s+(.+)$/);
+            if(m){
+                const newTitle = m[2].trim();
+                return await updateTaskViaChat(userId, m[1].trim(), { new_title: newTitle }, `Renamed to "${newTitle}" ✅`);
+            }
+
+            // Priority: "update X priority to high" / "set X priority high"
+            m = text.match(/^(?:update|set|change)\s+(.+?)\s+priority(?:\s+to)?\s+(high|medium|low)$/);
+            if(m){
+                return await updateTaskViaChat(userId, m[1].trim(), { priority: m[2] }, `Priority for "${m[1].trim()}" set to ${m[2]} ✅`);
+            }
+
+            // Due date: "update X due tomorrow 5pm" / "reschedule X to tomorrow 5pm" / "update X due date to ..."
+            m = text.match(/^(?:update|reschedule)\s+(.+?)\s+(?:due(?:\s+date)?(?:\s+to)?|to)\s+(.+)$/);
+            if(m && (text.includes("due") || text.startsWith("reschedule"))){
+                return await updateTaskViaChat(userId, m[1].trim(), { due_text: m[2].trim() }, `Rescheduled "${m[1].trim()}" ✅`);
+            }
+
+            if(text.startsWith("update") || text.startsWith("modify") || text.startsWith("edit")){
+                return "To update a task, try:\n• \"rename <task> to <new title>\"\n• \"update <task> priority to high/medium/low\"\n• \"update <task> due <new date/time>\"";
+            }
+
+            // Complete
+            if(text.includes("complete") || text.includes("finish") || text.includes("done")){
+                const title = text.replace("complete task","").replace("mark","").replace("as done","")
+                    .replace("complete","").replace("finish","").replace("done","").replace("task","").trim();
+                if(!title) return "Which task would you like to complete? Try: \"complete buy milk\".";
+                try{
+                    const response = await fetch("http://127.0.0.1:8000/voice-complete",{
+                        method:"PUT",
+                        headers:{"Content-Type":"application/json"},
+                        body: JSON.stringify({ user_id: userId, title })
+                    });
+                    const data = await response.json();
+                    if(data.success){
+                        await loadTasks();
+                        return `Marked "${title}" as completed ✅`;
+                    }
+                    return `I couldn't find a task matching "${title}".`;
+                } catch(err){
+                    return "Sorry, I couldn't reach the server. Is the backend running?";
+                }
+            }
+
+            // Delete
+            if(text.includes("delete") || text.includes("remove")){
+                const title = text.replace("delete task","").replace("delete","").replace("remove","").replace("task","").trim();
+                if(!title) return "Which task would you like to delete? Try: \"delete buy milk\".";
+                try{
+                    const response = await fetch("http://127.0.0.1:8000/voice-delete",{
+                        method:"DELETE",
+                        headers:{"Content-Type":"application/json"},
+                        body: JSON.stringify({ user_id: userId, title })
+                    });
+                    const data = await response.json();
+                    if(data.success){
+                        await loadTasks();
+                        return `Deleted "${title}" 🗑`;
+                    }
+                    return `I couldn't find a task matching "${title}".`;
+                } catch(err){
+                    return "Sorry, I couldn't reach the server. Is the backend running?";
+                }
+            }
+
+            // Add
+            if(text.includes("add") || text.includes("create") || text.includes("new task")){
+                try{
+                    const response = await fetch("http://127.0.0.1:8000/voice-task",{
+                        method:"POST",
+                        headers:{"Content-Type":"application/json"},
+                        body: JSON.stringify({ userId, text: rawText })
+                    });
+                    const data = await response.json();
+                    if(data.success){
+                        await loadTasks();
+                        const dueText = data.task && data.task.due_date ? ` due ${new Date(data.task.due_date).toLocaleString()}` : "";
+                        return `Added "${data.task.title}"${dueText} ✅`;
+                    }
+                    return "Sorry, I couldn't add that task.";
+                } catch(err){
+                    return "Sorry, I couldn't reach the server. Is the backend running?";
+                }
+            }
+
+            return "Sorry, I didn't understand that. Type \"help\" to see what I can do.";
+        }
+
+        setInterval(checkDueTasks, 25000);
+
+        // More functions for filtering, rendering, and voice assistant will go here...
+    </script>  
+</body>
+</html>
